@@ -98,21 +98,40 @@ def step_Stormer_Verlet(q, p, h, u):
     p=p-h/2*(u+v)
     return ((q,p), v)
 
+## Yoshida (ordre 4)
+# on compose 3 pas de Stormer-Verlet de pas gamma_1*h, gamma_2*h, gamma_1*h
+# avec 2*gamma_1+gamma_2=1 et 2*gamma_1**3+gamma_2**3=0 pour tuer le terme en h^3
+
+gamma_1=1/(2-2**(1/3))
+gamma_2=-2**(1/3)/(2-2**(1/3)) # négatif : le pas du milieu revient en arrière
+
+def step_Yoshida(q, p, h, u):
+    (q,p), u=step_Stormer_Verlet(q, p, gamma_1*h, u)
+    (q,p), u=step_Stormer_Verlet(q, p, gamma_2*h, u)
+    (q,p), u=step_Stormer_Verlet(q, p, gamma_1*h, u)
+    return ((q,p), u) ## u = grad_U(q_(n+1)), réutilisé au pas suivant comme pour Stormer-Verlet
+
 
 
 def integrate(step, q0, p0, h, N):
     z_stock=[(q0, p0)]
     z=(q0, p0)
-    if step ==step_Stormer_Verlet:
+    if step in [step_Stormer_Verlet, step_Yoshida]:
         u=grad_U(q0) ## permet d'optimiser le calcul de stormer Verlet en réutilisant grad_u(q_(n+1)) à l'étape suivante
     for _ in range(N):
-        if step ==step_Stormer_Verlet:
+        if step in [step_Stormer_Verlet, step_Yoshida]:
             z, u=step(z[0], z[1], h, u)
         else:
             z=step(z[0], z[1], h)
         z_stock.append(z)
     Z = np.array(z_stock)   
     return Z[:, 0], Z[:, 1]
+
+def erreur_globale(step, h, T, q_ref):
+    """ Erreur sur les positions au temps T par rapport à une solution de référence q_ref (max sur les corps)"""
+    N=int(round(T/h))
+    Qs, Ps=integrate(step, q_0.copy(), p_0.copy(), h, N)
+    return np.linalg.norm(Qs[-1]-q_ref, axis=1).max()
 
 ## fonctions de plot
 noms = ["Soleil", "Jupiter", "Saturne", "Uranus", "Neptune", "Pluton"]
